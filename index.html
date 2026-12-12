@@ -127,6 +127,8 @@
   .sub:active { background: rgba(255, 255, 255, .12); }
   .err { margin: 4px 0 0; color: #fff; background: rgba(224, 69, 123, .55); border-radius: 8px; padding: 6px 12px; }
   .err[hidden] { display: none; }
+  .note { margin: 2px 0 0; color: var(--orange); font-size: .95rem; overflow-wrap: anywhere; max-width: 100%; }
+  .note[hidden] { display: none; }
 
   .controls {
     margin-top: 44px;
@@ -218,6 +220,7 @@
     <h2 class="title" id="trackName">មិនទាន់មានតន្ត្រី</h2>
     <input id="file" type="file" accept="audio/*" hidden>
     <button class="sub" id="pickBtn" type="button">📂 ជ្រើសរើសតន្ត្រី</button>
+    <p class="note" id="note" role="status" hidden></p>
     <p class="err" id="err" hidden role="alert">មិនអាចចាក់ឯកសារនេះបានទេ សូមសាកល្បងឯកសារផ្សេង។</p>
 
     <div class="controls">
@@ -248,13 +251,14 @@
   audio.preload = "metadata";
 
   var url = null, dragging = false;
+  var curId = null, curName = "", resumeAt = 0, resumeDur = 0, ready = false, lastSave = 0, noteTimer = null;
   var sec = { back: 10, fwd: 10 };
   var el = {
     file: $("file"), pick: $("pickBtn"), seek: $("seek"), cur: $("cur"), tot: $("tot"),
     name: $("trackName"), play: $("play"), icon: $("playIcon"),
     back: $("back"), fwd: $("fwd"), backLbl: $("backLbl"), fwdLbl: $("fwdLbl"),
     backR: $("backR"), fwdR: $("fwdR"), backV: $("backV"), fwdV: $("fwdV"),
-    err: $("err"), setBtn: $("setBtn"), panel: $("panel")
+    err: $("err"), note: $("note"), setBtn: $("setBtn"), panel: $("panel")
   };
   var PLAY = "M8 5v14l11-7z";
   var PAUSE = "M6 5h4v14H6zM14 5h4v14h-4z";
@@ -276,6 +280,50 @@
   function paint() {
     var max = parseFloat(el.seek.max) || 1;
     el.seek.style.setProperty("--p", (parseFloat(el.seek.value) / max * 100) + "%");
+  }
+
+  // ----- remember the position of each file -----
+  var POS_KEY = "mp-pos";
+  function readPos() {
+    try { return JSON.parse(localStorage.getItem(POS_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function writePos(all) {
+    var ids = Object.keys(all);
+    if (ids.length > 50) {
+      ids.sort(function (a, b) { return all[a].ts - all[b].ts; });
+      ids.slice(0, ids.length - 50).forEach(function (k) { delete all[k]; });
+    }
+    try { localStorage.setItem(POS_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  function fileId(f) { return f.name + "|" + f.size; }
+  function savePos(force) {
+    if (!curId || !ready || !audio.src) return;
+    var now = Date.now();
+    if (!force && now - lastSave < 5000) return;
+    lastSave = now;
+    var d = isFinite(audio.duration) ? Math.floor(audio.duration) : 0;
+    var t = Math.floor(audio.currentTime);
+    if (t < 3 || (d && d - t < 5)) t = 0;
+    var all = readPos();
+    all[curId] = { n: curName, t: t, d: d, ts: now };
+    writePos(all);
+  }
+  function announce(msg) {
+    clearTimeout(noteTimer);
+    el.note.textContent = msg;
+    el.note.hidden = false;
+    noteTimer = setTimeout(function () { el.note.hidden = true; }, 6000);
+  }
+  function showLast() {
+    if (curId) return;
+    var all = readPos(), best = null;
+    Object.keys(all).forEach(function (k) {
+      if (all[k].t >= 3 && (!best || all[k].ts > best.ts)) best = all[k];
+    });
+    if (best) {
+      el.note.textContent = "ចុងក្រោយ៖ " + best.n + " · " + fmt(best.t);
+      el.note.hidden = false;
+    }
   }
 
   // ----- seconds (1 to 60) -----
@@ -316,9 +364,19 @@
   function openPicker() { el.file.click(); }
 
   function load(file) {
+    savePos(true);
     el.err.hidden = true;
+    el.note.hidden = true;
+    clearTimeout(noteTimer);
     if (url) URL.revokeObjectURL(url);
     url = URL.createObjectURL(file);
+    curId = fileId(file);
+    curName = file.name.replace(/\.[^.]+$/, "");
+    ready = false;
+    resumeAt = 0;
+    resumeDur = 0;
+    var saved = readPos()[curId];
+    if (saved && saved.t >= 3) { resumeAt = saved.t; resumeDur = saved.d || 0; }
     audio.src = url;
     var title = file.name.replace(/\.[^.]+$/, "");
     el.name.textContent = title;
@@ -355,6 +413,15 @@
   audio.addEventListener("loadedmetadata", function () {
     el.seek.max = Math.floor(audio.duration) || 0;
     el.tot.textContent = fmt(audio.duration);
+    var okDur = !resumeDur || Math.abs(resumeDur - audio.duration) <= 2;
+    if (resumeAt > 0 && okDur && resumeAt < audio.duration - 5) {
+      audio.currentTime = resumeAt;
+      el.seek.value = Math.floor(resumeAt);
+      el.cur.textContent = fmt(resumeAt);
+      announce("បន្តពី " + fmt(resumeAt));
+    }
+    resumeAt = 0;
+    ready = true;
     paint();
   });
   audio.addEventListener("timeupdate", function () {
@@ -362,9 +429,10 @@
     el.seek.value = Math.floor(audio.currentTime);
     el.cur.textContent = fmt(audio.currentTime);
     paint();
+    savePos(false);
   });
   audio.addEventListener("play", function () { showPlaying(true); });
-  audio.addEventListener("pause", function () { showPlaying(false); });
+  audio.addEventListener("pause", function () { showPlaying(false); savePos(true); });
   audio.addEventListener("ended", function () { showPlaying(false); });
   audio.addEventListener("error", function () { el.err.hidden = false; showPlaying(false); });
 
@@ -397,6 +465,10 @@
       ms.setActionHandler("seekforward", function () { skip(sec.fwd); });
     }
   } catch (e) {}
+
+  document.addEventListener("visibilitychange", function () { if (document.hidden) savePos(true); });
+  window.addEventListener("pagehide", function () { savePos(true); });
+  showLast();
 
   setSec("back", recall("mp-back", 10));
   setSec("fwd", recall("mp-fwd", 10));
