@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#558b4f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ម៉ាស៊ីនចាក់តន្ត្រី</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Phone music player with a deep black patterned background, green top bar and a round cover frame. Pick an audio file from the device, then use three round buttons: skip back, play or pause, skip forward. A settings button at the top right sets the skip length from 1 to 60 seconds for each direction. Khmer interface.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;600;700&display=swap">
+<style>
+  /* Layout: green app bar on top, patterned slate stage, cover circle, title, three round buttons, progress. One fixed dark look by design. */
+  :root {
+    color-scheme: dark;
+    --bg: #050505;
+    --bar: #558b4f;
+    --green: #4f8a4a;
+    --green-text: #93d28d;
+    --pink: #e0457b;
+    --orange: #f2a283;
+    --btn: #eef1f7;
+    --panel: #1c1c1c;
+    --fg: #ffffff;
+    --line: rgba(147, 210, 141, .35);
+    --font: "Noto Sans Khmer", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.12' stroke-width='1.5'%3E%3Crect x='16' y='16' width='32' height='32'/%3E%3Crect x='16' y='16' width='32' height='32' transform='rotate(45 32 32)'/%3E%3Ccircle cx='0' cy='0' r='11'/%3E%3Ccircle cx='64' cy='0' r='11'/%3E%3Ccircle cx='0' cy='64' r='11'/%3E%3Ccircle cx='64' cy='64' r='11'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    margin: 0;
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  button { font-family: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+  .screen {
+    position: relative;
+    min-height: calc(100svh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    background:
+      linear-gradient(to bottom, rgba(5, 5, 5, 0) 0, rgba(5, 5, 5, 0) 38%, var(--bg) 72%),
+      var(--pattern) 0 0 / 64px 64px,
+      var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+  .gutter {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+
+  /* app bar: ground runs up through the top inset */
+  header {
+    position: relative;
+    z-index: 5;
+    background: var(--bar);
+    margin-top: calc(-1 * env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .bar { position: relative; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .bar h1 { margin: 0; font-size: 1.1rem; font-weight: 600; text-wrap: balance; }
+  .iconbtn {
+    background: transparent; border: 0; border-radius: 50%;
+    width: 48px; height: 48px; display: grid; place-items: center; flex: none;
+  }
+  .iconbtn svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+  .iconbtn[aria-expanded="true"] { background: rgba(255, 255, 255, .2); }
+
+  .panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(340px, 100%);
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    display: grid;
+    gap: 16px;
+  }
+  .panel[hidden] { display: none; }
+  .panel h2 { margin: 0; font-size: 1rem; }
+  .set { display: grid; gap: 6px; }
+  .set .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .set .val { color: var(--green-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .set .ctl { display: flex; align-items: center; gap: 8px; }
+  .step {
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
+    background: transparent; font-size: 1.4rem; line-height: 1; flex: none;
+  }
+  .step:active { background: rgba(255, 255, 255, .15); }
+  .set input[type="range"] { flex: 1; min-width: 0; accent-color: var(--green-text); height: 36px; }
+
+  .stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-block: 36px 40px;
+    text-align: center;
+    min-width: 0;
+  }
+  .cover {
+    width: min(54vw, 210px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 4px solid var(--pink);
+    background: radial-gradient(circle at 35% 30%, #4a4a4a, #1a1a1a);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .3);
+    max-width: 100%;
+  }
+  .cover svg { width: 46%; height: 46%; fill: rgba(255, 255, 255, .92); }
+
+  .title { font-size: 1.5rem; font-weight: 700; line-height: 1.5; margin: 22px 0 0; overflow-wrap: anywhere; max-width: 100%; text-wrap: balance; }
+  .sub {
+    background: transparent; border: 0; color: var(--orange);
+    font-size: 1.1rem; font-weight: 600; padding: 6px 14px; min-height: 44px; border-radius: 10px;
+  }
+  .sub:active { background: rgba(255, 255, 255, .12); }
+  .err { margin: 4px 0 0; color: #fff; background: rgba(224, 69, 123, .55); border-radius: 8px; padding: 6px 12px; }
+  .err[hidden] { display: none; }
+  .note { margin: 2px 0 0; color: var(--orange); font-size: .95rem; overflow-wrap: anywhere; max-width: 100%; }
+  .note[hidden] { display: none; }
+
+  .controls {
+    margin-top: 44px;
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .rbtn {
+    border: 0;
+    border-radius: 50%;
+    width: 72px; height: 72px;
+    background: var(--btn);
+    color: var(--green);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .25);
+    flex: none;
+  }
+  .rbtn svg { width: 28px; height: 28px; fill: currentColor; }
+  .rbtn .s { font-size: .72rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .rbtn:active { transform: scale(.96); }
+  .rbtn.big {
+    width: 96px; height: 96px;
+    background: #e3e7f2;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, .35), 0 8px 20px rgba(0, 0, 0, .3), inset 0 0 0 2px var(--green);
+  }
+  .rbtn.big svg { width: 44px; height: 44px; }
+
+  .progress { width: 100%; max-width: 420px; margin-top: 56px; }
+  input.seek {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 32px; background: transparent; margin: 0; --p: 0%;
+  }
+  input.seek:disabled { opacity: .6; }
+  input.seek::-webkit-slider-runnable-track {
+    height: 3px; border-radius: 3px;
+    background: linear-gradient(to right, var(--green-text) var(--p), var(--line) var(--p));
+  }
+  input.seek::-moz-range-track { height: 3px; border-radius: 3px; background: var(--line); }
+  input.seek::-moz-range-progress { height: 3px; border-radius: 3px; background: var(--green-text); }
+  input.seek::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 26px; height: 26px; border-radius: 50%; background: var(--green-text); border: 0; margin-top: -11.5px;
+  }
+  input.seek::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--green-text); border: 0; }
+  .times { display: flex; justify-content: space-between; color: var(--green-text); font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .rbtn, .sub, .step { transition: transform .1s, background-color .15s; }
+  }
+</style>
+
+</head>
+<body>
+<div class="screen">
+  <header>
+    <div class="bar gutter">
+      <h1>ម៉ាស៊ីនចាក់តន្ត្រី</h1>
+      <button class="iconbtn" id="setBtn" type="button" aria-label="កំណត់ចំនួនវិនាទី" aria-expanded="false" aria-controls="panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      </button>
+      <div class="panel" id="panel" hidden style="right:max(12px, env(safe-area-inset-right, 0px))">
+        <h2>កំណត់ចំនួនវិនាទី</h2>
+        <div class="set">
+          <div class="top"><label for="backR">ខាតថយក្រោយ</label><span class="val" id="backV">10 វិនាទី</span></div>
+          <div class="ctl">
+            <button class="step" type="button" data-kind="back" data-d="-1" aria-label="បន្ថយ">−</button>
+            <input id="backR" type="range" min="1" max="60" step="1" value="10">
+            <button class="step" type="button" data-kind="back" data-d="1" aria-label="បន្ថែម">+</button>
+          </div>
+        </div>
+        <div class="set">
+          <div class="top"><label for="fwdR">ខាតទៅមុខ</label><span class="val" id="fwdV">10 វិនាទី</span></div>
+          <div class="ctl">
+            <button class="step" type="button" data-kind="fwd" data-d="-1" aria-label="បន្ថយ">−</button>
+            <input id="fwdR" type="range" min="1" max="60" step="1" value="10">
+            <button class="step" type="button" data-kind="fwd" data-d="1" aria-label="បន្ថែម">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage gutter">
+    <div class="cover" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg>
+    </div>
+    <h2 class="title" id="trackName">មិនទាន់មានតន្ត្រី</h2>
+    <input id="file" type="file" accept="audio/*" hidden>
+    <button class="sub" id="pickBtn" type="button">📂 ជ្រើសរើសតន្ត្រី</button>
+    <p class="note" id="note" role="status" hidden></p>
+    <p class="err" id="err" hidden role="alert">មិនអាចចាក់ឯកសារនេះបានទេ សូមសាកល្បងឯកសារផ្សេង។</p>
+
+    <div class="controls">
+      <button class="rbtn" id="back" type="button" aria-label="ខាតថយក្រោយ">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18V6l-8.5 6zM21 18V6l-8.5 6z"/></svg>
+        <span class="s" id="backLbl">10វិ</span>
+      </button>
+      <button class="rbtn big" id="play" type="button" aria-label="ចាក់">
+        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="rbtn" id="fwd" type="button" aria-label="ខាតទៅមុខ">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg>
+        <span class="s" id="fwdLbl">10វិ</span>
+      </button>
+    </div>
+
+    <div class="progress">
+      <input class="seek" id="seek" type="range" min="0" max="0" step="1" value="0" disabled aria-label="ទីតាំងចាក់">
+      <div class="times"><span id="cur">0:00</span><span id="tot">0:00</span></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var audio = new Audio();
+  audio.preload = "metadata";
+
+  var url = null, dragging = false;
+  var curId = null, curName = "", resumeAt = 0, resumeDur = 0, ready = false, lastSave = 0, noteTimer = null;
+  var sec = { back: 10, fwd: 10 };
+  var el = {
+    file: $("file"), pick: $("pickBtn"), seek: $("seek"), cur: $("cur"), tot: $("tot"),
+    name: $("trackName"), play: $("play"), icon: $("playIcon"),
+    back: $("back"), fwd: $("fwd"), backLbl: $("backLbl"), fwdLbl: $("fwdLbl"),
+    backR: $("backR"), fwdR: $("fwdR"), backV: $("backV"), fwdV: $("fwdV"),
+    err: $("err"), note: $("note"), setBtn: $("setBtn"), panel: $("panel")
+  };
+  var PLAY = "M8 5v14l11-7z";
+  var PAUSE = "M6 5h4v14H6zM14 5h4v14h-4z";
+
+  function fmt(s) {
+    if (!isFinite(s) || s < 0) s = 0;
+    s = Math.floor(s);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    var rr = (r < 10 ? "0" : "") + r;
+    return h > 0 ? h + ":" + (m < 10 ? "0" : "") + m + ":" + rr : m + ":" + rr;
+  }
+  function store(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
+  function recall(k, d) {
+    try {
+      var v = parseInt(localStorage.getItem(k), 10);
+      return v >= 1 && v <= 60 ? v : d;
+    } catch (e) { return d; }
+  }
+  function paint() {
+    var max = parseFloat(el.seek.max) || 1;
+    el.seek.style.setProperty("--p", (parseFloat(el.seek.value) / max * 100) + "%");
+  }
+
+  // ----- remember the position of each file -----
+  var POS_KEY = "mp-pos";
+  function readPos() {
+    try { return JSON.parse(localStorage.getItem(POS_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function writePos(all) {
+    var ids = Object.keys(all);
+    if (ids.length > 50) {
+      ids.sort(function (a, b) { return all[a].ts - all[b].ts; });
+      ids.slice(0, ids.length - 50).forEach(function (k) { delete all[k]; });
+    }
+    try { localStorage.setItem(POS_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  function fileId(f) { return f.name + "|" + f.size; }
+  function savePos(force) {
+    if (!curId || !ready || !audio.src) return;
+    var now = Date.now();
+    if (!force && now - lastSave < 5000) return;
+    lastSave = now;
+    var d = isFinite(audio.duration) ? Math.floor(audio.duration) : 0;
+    var t = Math.floor(audio.currentTime);
+    if (t < 3 || (d && d - t < 5)) t = 0;
+    var all = readPos();
+    all[curId] = { n: curName, t: t, d: d, ts: now };
+    writePos(all);
+  }
+  function announce(msg) {
+    clearTimeout(noteTimer);
+    el.note.textContent = msg;
+    el.note.hidden = false;
+    noteTimer = setTimeout(function () { el.note.hidden = true; }, 6000);
+  }
+  function showLast() {
+    if (curId) return;
+    var all = readPos(), best = null;
+    Object.keys(all).forEach(function (k) {
+      if (all[k].t >= 3 && (!best || all[k].ts > best.ts)) best = all[k];
+    });
+    if (best) {
+      el.note.textContent = "ចុងក្រោយ៖ " + best.n + " · " + fmt(best.t);
+      el.note.hidden = false;
+    }
+  }
+
+  // ----- seconds (1 to 60) -----
+  function setSec(kind, v) {
+    v = Math.max(1, Math.min(60, Math.round(v) || 1));
+    sec[kind] = v;
+    store(kind === "back" ? "mp-back" : "mp-fwd", v);
+    (kind === "back" ? el.backR : el.fwdR).value = v;
+    (kind === "back" ? el.backV : el.fwdV).textContent = v + " វិនាទី";
+    (kind === "back" ? el.backLbl : el.fwdLbl).textContent = v + "វិ";
+  }
+  el.backR.addEventListener("input", function () { setSec("back", parseInt(el.backR.value, 10)); });
+  el.fwdR.addEventListener("input", function () { setSec("fwd", parseInt(el.fwdR.value, 10)); });
+  Array.prototype.forEach.call(document.querySelectorAll(".step"), function (b) {
+    b.addEventListener("click", function () {
+      var k = b.getAttribute("data-kind");
+      setSec(k, sec[k] + parseInt(b.getAttribute("data-d"), 10));
+    });
+  });
+
+  // settings panel
+  function togglePanel(open) {
+    var show = typeof open === "boolean" ? open : el.panel.hidden;
+    el.panel.hidden = !show;
+    el.setBtn.setAttribute("aria-expanded", String(show));
+  }
+  el.setBtn.addEventListener("click", function () { togglePanel(); });
+  document.addEventListener("click", function (e) {
+    if (!el.panel.hidden && !el.panel.contains(e.target) && !el.setBtn.contains(e.target)) togglePanel(false);
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") togglePanel(false); });
+
+  // ----- playback -----
+  function showPlaying(p) {
+    el.icon.firstElementChild.setAttribute("d", p ? PAUSE : PLAY);
+    el.play.setAttribute("aria-label", p ? "ផ្អាក" : "ចាក់");
+  }
+  function openPicker() { el.file.click(); }
+
+  function load(file) {
+    savePos(true);
+    el.err.hidden = true;
+    el.note.hidden = true;
+    clearTimeout(noteTimer);
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(file);
+    curId = fileId(file);
+    curName = file.name.replace(/\.[^.]+$/, "");
+    ready = false;
+    resumeAt = 0;
+    resumeDur = 0;
+    var saved = readPos()[curId];
+    if (saved && saved.t >= 3) { resumeAt = saved.t; resumeDur = saved.d || 0; }
+    audio.src = url;
+    var title = file.name.replace(/\.[^.]+$/, "");
+    el.name.textContent = title;
+    el.pick.textContent = "📂 ប្តូរបទផ្សេង";
+    el.seek.disabled = false;
+    el.seek.value = 0;
+    el.cur.textContent = "0:00";
+    el.tot.textContent = "0:00";
+    paint();
+    try {
+      if ("mediaSession" in navigator && window.MediaMetadata) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: title });
+      }
+    } catch (e) {}
+    var pr = audio.play();
+    if (pr && pr.catch) pr.catch(function () { showPlaying(false); });
+  }
+
+  function toggle() {
+    if (!audio.src) { openPicker(); return; }
+    if (audio.paused) {
+      var pr = audio.play();
+      if (pr && pr.catch) pr.catch(function () { el.err.hidden = false; });
+    } else {
+      audio.pause();
+    }
+  }
+  function skip(delta) {
+    if (!audio.src) { openPicker(); return; }
+    var d = isFinite(audio.duration) ? audio.duration : Infinity;
+    audio.currentTime = Math.max(0, Math.min(d, audio.currentTime + delta));
+  }
+
+  audio.addEventListener("loadedmetadata", function () {
+    el.seek.max = Math.floor(audio.duration) || 0;
+    el.tot.textContent = fmt(audio.duration);
+    var okDur = !resumeDur || Math.abs(resumeDur - audio.duration) <= 2;
+    if (resumeAt > 0 && okDur && resumeAt < audio.duration - 5) {
+      audio.currentTime = resumeAt;
+      el.seek.value = Math.floor(resumeAt);
+      el.cur.textContent = fmt(resumeAt);
+      announce("បន្តពី " + fmt(resumeAt));
+    }
+    resumeAt = 0;
+    ready = true;
+    paint();
+  });
+  audio.addEventListener("timeupdate", function () {
+    if (dragging) return;
+    el.seek.value = Math.floor(audio.currentTime);
+    el.cur.textContent = fmt(audio.currentTime);
+    paint();
+    savePos(false);
+  });
+  audio.addEventListener("play", function () { showPlaying(true); });
+  audio.addEventListener("pause", function () { showPlaying(false); savePos(true); });
+  audio.addEventListener("ended", function () { showPlaying(false); });
+  audio.addEventListener("error", function () { el.err.hidden = false; showPlaying(false); });
+
+  el.seek.addEventListener("input", function () {
+    dragging = true;
+    el.cur.textContent = fmt(parseFloat(el.seek.value));
+    paint();
+  });
+  el.seek.addEventListener("change", function () {
+    audio.currentTime = parseFloat(el.seek.value);
+    dragging = false;
+  });
+
+  el.pick.addEventListener("click", openPicker);
+  el.file.addEventListener("change", function () {
+    var f = el.file.files && el.file.files[0];
+    if (f) load(f);
+    el.file.value = "";
+  });
+  el.play.addEventListener("click", toggle);
+  el.back.addEventListener("click", function () { skip(-sec.back); });
+  el.fwd.addEventListener("click", function () { skip(sec.fwd); });
+
+  try {
+    if ("mediaSession" in navigator) {
+      var ms = navigator.mediaSession;
+      ms.setActionHandler("play", toggle);
+      ms.setActionHandler("pause", toggle);
+      ms.setActionHandler("seekbackward", function () { skip(-sec.back); });
+      ms.setActionHandler("seekforward", function () { skip(sec.fwd); });
+    }
+  } catch (e) {}
+
+  // ----- short vibration on every button press -----
+  function buzz() {
+    try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {}
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (b && !b.disabled) buzz();
+  }, true);
+
+  document.addEventListener("visibilitychange", function () { if (document.hidden) savePos(true); });
+  window.addEventListener("pagehide", function () { savePos(true); });
+  showLast();
+
+  setSec("back", recall("mp-back", 10));
+  setSec("fwd", recall("mp-fwd", 10));
+  paint();
+})();
+</script>
+
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }</script>
+</body>
+</html>
