@@ -16,8 +16,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
@@ -25,6 +23,7 @@ jobs:
       - name: Create Android project
         run: |
           set -e
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
           mkdir -p android/app/src/main/java/com/example/musicplayer
           mkdir -p android/app/src/main/assets
           mkdir -p android/app/src/main/res/mipmap-xxxhdpi
@@ -86,7 +85,6 @@ jobs:
           EOF
 
           cat > android/app/src/main/AndroidManifest.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
