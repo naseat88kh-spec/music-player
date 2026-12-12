@@ -16,6 +16,8 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - uses: android-actions/setup-android@v3
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
@@ -23,7 +25,6 @@ jobs:
       - name: Create Android project
         run: |
           set -e
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
           mkdir -p android/app/src/main/java/com/example/musicplayer
           mkdir -p android/app/src/main/assets
           mkdir -p android/app/src/main/res/mipmap-xxxhdpi
@@ -65,6 +66,14 @@ jobs:
               id("org.jetbrains.kotlin.android")
           }
           android {
+              signingConfigs {
+                  getByName("debug") {
+                      storeFile = file("my.keystore")
+                      storePassword = "android"
+                      keyAlias = "androiddebugkey"
+                      keyPassword = "android"
+                  }
+              }
               namespace = "com.example.musicplayer"
               compileSdk = 34
               defaultConfig {
@@ -85,6 +94,7 @@ jobs:
           EOF
 
           cat > android/app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
@@ -187,6 +197,7 @@ jobs:
           }
           EOF
 
+          echo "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" | base64 -d > android/app/my.keystore
           cp index.html android/app/src/main/assets/index.html
           sed -i '/serviceWorker/d' android/app/src/main/assets/index.html
           cp icon-192.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
