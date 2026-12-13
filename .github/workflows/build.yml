@@ -1,16 +1,3 @@
-FZ5tJSg4kI6ALYmbnRuCHij+wZv0pfa7w+Ks74bz5Lae41KThavqSChUMMpm8SKX4WOabdM3ZPawHoKsvJgiKW+z/Grephtp9vZ1nFYN4TBGX+iv2/C3GJrHswlW3Hw77gS0EQZY9HP9MugYHGB66W1SX8ztT8rLA8wxUTLEZlMnQ86qPwlpkzEcSZ8azfjx/xT82owcO9XNmV89Dzq/mM7mQJK5p13zZ802blTEe2V9zojkVi9a5jYZxDO9QcdFN+NkNZjrGy0kQWOhAdApGYsNRZrEfsFqbTOl4k07uBFYZ6hSfxHcfNsfQ36GElCPzsUAVrHUnmyz7N6bztrSI5unhcxuTx/7IEuUGdr9s6wRVPVZGns9twb8dOZxUUKfVnJj2x8h6/W5Q96LsGx42DL1tVF7Sue4HuCzW/wWfl54v1xpuhQOR4cCTAYG6zVsMg5HbFRVwzRCBeUPNZbx4hgykn2fgptwx/UN8nUtO99GiNtjQi4e2TSGoYIs1dbsmLfaAuY3XYocP8y6eX35KSX3zaNIa3L3rUfe6dfVKjMTfAS3ubHJffaV4wt9T7f49yORm0H6GV3MV/qgHxarLHzoIKoB+KYGjqiSifcLntufZcNeecKyq3VZa4/9sCoSOT639Kj0SEQjO8j9B09z18qFTvPTxtl88wSvwTu3v9cltEKYXGU0cnaHb9MTT5ZY+3fk5j/p9TBNMDEwDQYJYIZIAWUDBAIBBQAEIBXBEEDuqu22x6N1pT0PPkxaUDsS1cteQNCaBUa5XdtKBBRSDYCNb3CXH06UZCaHarz4TnR2awICJxA=" | base64 -d > android/app/my.keystore
-          cp index.html android/app/src/main/assets/index.html
-          sed -i '/serviceWorker/d' android/app/src/main/assets/index.html
-          cp icon-192.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-
-      - name: Build debug APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: music-player-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
 name: Build APK
 
 on:
