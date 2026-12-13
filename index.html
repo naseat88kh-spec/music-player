@@ -411,13 +411,13 @@
   }
   function openPicker() { el.file.click(); }
 
-  function load(file) {
+  function load(file, opts) {
     savePos(true);
     el.err.hidden = true;
     el.note.hidden = true;
     clearTimeout(noteTimer);
     if (url) URL.revokeObjectURL(url);
-    url = URL.createObjectURL(file);
+    url = (opts && opts.src) ? opts.src : URL.createObjectURL(file);
     curId = fileId(file);
     curName = file.name.replace(/\.[^.]+$/, "");
     ready = false;
@@ -439,6 +439,7 @@
         navigator.mediaSession.metadata = new MediaMetadata({ title: title });
       }
     } catch (e) {}
+    if (opts && opts.noplay) return;
     var pr = audio.play();
     if (pr && pr.catch) pr.catch(function () { showPlaying(false); });
   }
@@ -501,6 +502,13 @@
     if (f) load(f);
     el.file.value = "";
   });
+  // ----- reopen the last track saved by the Android app -----
+  try {
+    if (window.Native && !audio.src) {
+      var info = JSON.parse(window.Native.lastInfo());
+      if (info && info.name && info.url) load({ name: info.name, size: info.size }, { src: info.url, noplay: true });
+    }
+  } catch (e) {}
   el.play.addEventListener("click", toggle);
   el.back.addEventListener("click", function () { skip(-sec.back); });
   el.fwd.addEventListener("click", function () { skip(sec.fwd); });
