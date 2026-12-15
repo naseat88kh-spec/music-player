@@ -466,20 +466,28 @@
     if (pr && pr.catch) pr.catch(function () { showPlaying(false); });
   }
 
-  // ----- gentle volume: 5 s fade-out on pause, 5 s fade-in on play -----
-  var RAMP_MS = 5000, rampTimer = null, fadingOut = false;
+  // ----- gentle volume: 3 s fade-out on pause, 5 s fade-in on play, 15 s fade at the end of a track -----
+  var RAMP_IN_MS = 5000, RAMP_OUT_MS = 3000, END_FADE_MS = 15000, rampTimer = null, fadingOut = false;
+  function endCap() {
+    var d = audio.duration;
+    if (!isFinite(d) || d <= 0) return 1;
+    var fade = Math.min(END_FADE_MS, d * 500);
+    var left = (d - audio.currentTime) * 1000;
+    return left < fade ? Math.max(0, left / fade) : 1;
+  }
   function volCap() {
+    var c = endCap();
     if (sleepActive()) {
       var l = sleepEnd - Date.now();
-      if (l <= FADE_MS) return Math.max(0, l / FADE_MS);
+      if (l <= FADE_MS) c = Math.min(c, Math.max(0, l / FADE_MS));
     }
-    return 1;
+    return c;
   }
   function stopRamp() { clearInterval(rampTimer); rampTimer = null; fadingOut = false; }
   function ramp(to, done) {
     clearInterval(rampTimer);
     var from = audio.volume, t0 = Date.now();
-    var dur = Math.max(300, RAMP_MS * Math.abs(to - from));
+    var dur = Math.max(300, (to > from ? RAMP_IN_MS : RAMP_OUT_MS) * Math.abs(to - from));
     rampTimer = setInterval(function () {
       var k = Math.min(1, (Date.now() - t0) / dur);
       try { audio.volume = Math.max(0, Math.min(from + (to - from) * k, volCap())); } catch (e) {}
@@ -540,10 +548,14 @@
     paint();
     savePos(false);
     checkSleep();
+    if (!rampTimer && !audio.paused) {
+      var cap = volCap();
+      try { if (cap < 1 || audio.volume < 1) audio.volume = cap; } catch (e) {}
+    }
   });
   audio.addEventListener("play", function () { showPlaying(true); });
   audio.addEventListener("pause", function () { showPlaying(false); savePos(true); });
-  audio.addEventListener("ended", function () { showPlaying(false); });
+  audio.addEventListener("ended", function () { showPlaying(false); try { audio.volume = 1; } catch (e) {} });
   audio.addEventListener("error", function () { el.err.hidden = false; showPlaying(false); });
 
   el.seek.addEventListener("input", function () {
@@ -586,7 +598,7 @@
   // ----- sleep timer -----
   var sleepBtn = $("sleepBtn"), sleepPanel = $("sleepPanel"), sleepLeft = $("sleepLeft");
   var sleepState = $("sleepState"), sleepCancel = $("sleepCancel"), sleepOpts = $("sleepOpts");
-  var sleepEnd = 0, sleepMin = 0, sleepTick = null, FADE_MS = 30000;
+  var sleepEnd = 0, sleepMin = 0, sleepTick = null, FADE_MS = 15000;
 
   function sleepActive() { return sleepEnd > 0; }
 
@@ -622,7 +634,7 @@
       return;
     }
     if (left <= FADE_MS && !audio.paused) {
-      try { audio.volume = Math.max(0, left / FADE_MS); } catch (e) {}
+      try { audio.volume = volCap(); } catch (e) {}
     }
     renderSleep();
   }
