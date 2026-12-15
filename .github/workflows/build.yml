@@ -101,10 +101,11 @@ jobs:
               <application
                   android:allowBackup="true"
                   android:icon="@mipmap/ic_launcher"
-                  android:label="ម៉ាស៊ីនចាក់តន្ត្រី"
+                  android:label="soniq music player"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity
                       android:name=".MainActivity"
+                      android:label="soniq"
                       android:configChanges="orientation|screenSize|keyboardHidden"
                       android:exported="true">
                       <intent-filter>
